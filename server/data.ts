@@ -11,6 +11,7 @@ interface HostelRow {
   floors: number
   rooms_per_floor: number
   capacity_per_room: number
+  layout: string | null
   blocked: number
   block_reason: string
 }
@@ -74,6 +75,7 @@ export async function loadAppData(db: Runner, includeAdminData: boolean): Promis
       floors: h.floors,
       roomsPerFloor: h.rooms_per_floor,
       capacityPerRoom: h.capacity_per_room,
+      layout: h.layout ? (JSON.parse(h.layout) as number[][]) : null,
       blocked: h.blocked === 1,
       blockReason: h.block_reason,
     }))

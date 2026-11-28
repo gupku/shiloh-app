@@ -6,20 +6,44 @@ export const wingLetter = (index: number) => String.fromCharCode(65 + index) // 
 
 const roomNumber = (wing: string, floor: number, room: number) => `${wing}${floor}${String(room).padStart(2, '0')}`
 
-export const totalRooms = (hostel: Hostel) => hostel.wings * hostel.floors * hostel.roomsPerFloor
+// Rooms on each floor of each wing: layout[wing][floor - 1]. Normal halls are the same everywhere.
+export function hallLayout(hostel: Pick<Hostel, 'wings' | 'floors' | 'roomsPerFloor' | 'layout'>): number[][] {
+  if (hostel.layout?.length) return hostel.layout
+  return Array.from({ length: hostel.wings }, () => Array.from({ length: hostel.floors }, () => hostel.roomsPerFloor))
+}
+
+// Does this room number exist in the hall? (used when a hall is made smaller)
+export function roomExists(hostel: Pick<Hostel, 'wings' | 'floors' | 'roomsPerFloor' | 'layout'>, room: string) {
+  const { wing, floor, number } = parseRoom(room)
+  const rooms = hallLayout(hostel)[wing.charCodeAt(0) - 65]?.[floor - 1] ?? 0
+  return number >= 1 && number <= rooms
+}
+
+// "A: 3 floors (20, 20, 18 rooms) • B: 2 floors (15 rooms each)"
+export function describeLayout(layout: number[][]) {
+  return layout
+    .map((floors, w) => {
+      const same = floors.every((n) => n === floors[0])
+      const rooms = same ? `${floors[0]} room${floors[0] > 1 ? 's' : ''}${floors.length > 1 ? ' each' : ''}` : `${floors.join(', ')} rooms`
+      return `${wingLetter(w)}: ${floors.length} floor${floors.length > 1 ? 's' : ''} (${rooms})`
+    })
+    .join(' • ')
+}
+
+export const totalRooms = (hostel: Hostel) => hallLayout(hostel).flat().reduce((sum, n) => sum + n, 0)
 
 export const peopleCount = (country: Country) => country.groups.reduce((sum, g) => sum + g.count, 0)
 
 // Every room in a hostel, in filling order: Wing A floor 1, floor 2 ... then Wing B ...
 export function listRooms(hostel: Hostel) {
   const rooms: { id: string; floor: number }[] = []
-  for (let w = 0; w < hostel.wings; w++) {
-    for (let floor = 1; floor <= hostel.floors; floor++) {
-      for (let room = 1; room <= hostel.roomsPerFloor; room++) {
-        rooms.push({ id: roomNumber(wingLetter(w), floor, room), floor })
+  hallLayout(hostel).forEach((floors, w) => {
+    floors.forEach((count, f) => {
+      for (let room = 1; room <= count; room++) {
+        rooms.push({ id: roomNumber(wingLetter(w), f + 1, room), floor: f + 1 })
       }
-    }
-  }
+    })
+  })
   return rooms
 }
 
@@ -44,12 +68,12 @@ export function hallUsage(countries: Country[], hostel: Hostel) {
 // Free rooms per wing and floor (used by the "Available halls" popup)
 export function wingAvailability(countries: Country[], hostel: Hostel) {
   const used = usedRooms(countries, hostel.id)
-  return Array.from({ length: hostel.wings }, (_, w) => {
+  return hallLayout(hostel).map((floorRooms, w) => {
     const wing = wingLetter(w)
-    const floors = Array.from({ length: hostel.floors }, (_, f) => {
+    const floors = floorRooms.map((count, f) => {
       const floor = f + 1
       let free = 0
-      for (let room = 1; room <= hostel.roomsPerFloor; room++) {
+      for (let room = 1; room <= count; room++) {
         if (!used.has(roomNumber(wing, floor, room))) free++
       }
       return { floor, free }

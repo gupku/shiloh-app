@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { parseRoom } from '../../shared/allocation.ts'
+import { describeLayout, roomExists } from '../../shared/allocation.ts'
 import type { Gender, NewHostel } from '../../shared/types.ts'
 import { currentUser } from '../auth.ts'
 import { loadAppData } from '../data.ts'
@@ -15,14 +15,42 @@ async function findHostel(id: unknown) {
   return hostel
 }
 
+// Exception halls: [[rooms on floor 1, floor 2, ...] for Wing A, [...] for Wing B, ...]
+function readLayout(value: unknown): number[][] | null {
+  if (value === undefined || value === null) return null
+  if (!Array.isArray(value) || value.length < 1 || value.length > 26) throw new HttpError(400, 'The hall must have 1 to 26 wings.')
+  return value.map((floors, w) => {
+    const wing = String.fromCharCode(65 + w)
+    if (!Array.isArray(floors) || floors.length < 1 || floors.length > 20) throw new HttpError(400, `Wing ${wing} must have 1 to 20 floors.`)
+    return floors.map((rooms, f) => wholeNumber(rooms, `Rooms on Wing ${wing} floor ${f + 1}`, 1, 99))
+  })
+}
+
 function readHostel(body: Record<string, unknown> = {}): NewHostel {
-  return {
+  const base = {
     name: text(body.name, 'Hostel name', 60),
     gender: gender(body.gender),
+    capacityPerRoom: wholeNumber(body.capacityPerRoom, 'Capacity per room', 1, 20),
+  }
+  const layout = readLayout(body.layout)
+  if (layout) {
+    const all = layout.flat()
+    const uniform = layout.every((floors) => floors.length === layout[0].length) && all.every((n) => n === all[0])
+    // wings / floors / roomsPerFloor hold the largest values so the summary columns stay meaningful
+    return {
+      ...base,
+      wings: layout.length,
+      floors: Math.max(...layout.map((floors) => floors.length)),
+      roomsPerFloor: Math.max(...all),
+      layout: uniform ? null : layout, // same everywhere = a normal hall
+    }
+  }
+  return {
+    ...base,
     wings: wholeNumber(body.wings, 'Number of wings', 1, 26),
     floors: wholeNumber(body.floors, 'Floors per wing', 1, 20),
     roomsPerFloor: wholeNumber(body.roomsPerFloor, 'Rooms per floor', 1, 99),
-    capacityPerRoom: wholeNumber(body.capacityPerRoom, 'Capacity per room', 1, 20),
+    layout: null,
   }
 }
 
@@ -32,7 +60,10 @@ async function checkNameIsFree(name: string, exceptId = 0) {
   }
 }
 
-const describe = (h: NewHostel) => `${h.name} (${h.gender}): ${h.wings} wings × ${h.floors} floors × ${h.roomsPerFloor} rooms, ${h.capacityPerRoom} per room`
+const describe = (h: NewHostel) =>
+  h.layout
+    ? `${h.name} (${h.gender}): ${describeLayout(h.layout)}, ${h.capacityPerRoom} per room`
+    : `${h.name} (${h.gender}): ${h.wings} wings × ${h.floors} floors × ${h.roomsPerFloor} rooms, ${h.capacityPerRoom} per room`
 
 // POST /api/hostels
 hostelsRouter.post('/', async (req, res) => {
@@ -40,13 +71,14 @@ hostelsRouter.post('/', async (req, res) => {
   await checkNameIsFree(hostel.name)
   await db.transaction(async (tx) => {
     await tx.run(
-      'INSERT INTO hostels (name, gender, wings, floors, rooms_per_floor, capacity_per_room) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO hostels (name, gender, wings, floors, rooms_per_floor, capacity_per_room, layout) VALUES (?, ?, ?, ?, ?, ?, ?)',
       hostel.name,
       hostel.gender,
       hostel.wings,
       hostel.floors,
       hostel.roomsPerFloor,
       hostel.capacityPerRoom,
+      hostel.layout ? JSON.stringify(hostel.layout) : null,
     )
     await logAction(tx, currentUser(res), 'Added Hostel', describe(hostel))
   })
@@ -65,8 +97,7 @@ hostelsRouter.put('/:id', async (req, res) => {
     if (hostel.gender !== current.gender) throw new HttpError(400, `${current.name} has allocated rooms, so its gender can't change.`)
     for (const group of allocated) {
       for (const room of group.rooms) {
-        const { wing, floor, number } = parseRoom(room)
-        if (wing.charCodeAt(0) - 65 >= hostel.wings || floor > hostel.floors || number > hostel.roomsPerFloor) {
+        if (!roomExists(hostel, room)) {
           throw new HttpError(400, `Room ${room} is allocated to ${group.country}, so the hall can't be made that small.`)
         }
       }
@@ -79,13 +110,14 @@ hostelsRouter.put('/:id', async (req, res) => {
 
   await db.transaction(async (tx) => {
     await tx.run(
-      'UPDATE hostels SET name = ?, gender = ?, wings = ?, floors = ?, rooms_per_floor = ?, capacity_per_room = ? WHERE id = ?',
+      'UPDATE hostels SET name = ?, gender = ?, wings = ?, floors = ?, rooms_per_floor = ?, capacity_per_room = ?, layout = ? WHERE id = ?',
       hostel.name,
       hostel.gender,
       hostel.wings,
       hostel.floors,
       hostel.roomsPerFloor,
       hostel.capacityPerRoom,
+      hostel.layout ? JSON.stringify(hostel.layout) : null,
       current.id,
     )
     // groups of the other gender can no longer use this hall

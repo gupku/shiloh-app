@@ -60,6 +60,9 @@ const ready = () =>
   (setup ??= (async () => {
     const client = getClient()
     await client.executeMultiple(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'))
+    // Databases made before exception halls existed get the new column
+    const hostelColumns = await client.execute('PRAGMA table_info(hostels)')
+    if (!hostelColumns.rows.some((row) => row.name === 'layout')) await client.execute('ALTER TABLE hostels ADD COLUMN layout TEXT')
     await client.execute('INSERT OR IGNORE INTO rules (id, capacity, special_needs) VALUES (1, 5, 1)')
     const admin = await client.execute("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1")
     if (!admin.rows.length) {

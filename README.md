@@ -33,6 +33,8 @@ Built from the "Shiloh App" Figma design.
 - **Volunteer**: add a country, then use the **Male / Female** buttons to switch between its male and female
   delegations. Each coordinator's group gets its own hall and rooms. **Complete allocation** gives out the rooms;
   the Assigned page shows the report and prints the allocation slip.
+- **Exception halls**: in Add / Edit Hostel, tick *Exception hall* to give each wing its own number of floors and each
+  floor its own number of rooms (e.g. Wing A: 3 floors of 20, 20, 18 rooms; Wing B: 2 floors of 15).
 - Rooms are numbered like `A201` = Wing A, floor 2, room 01. Groups never share a room, and any change to a
   country frees its rooms until you complete the allocation again.
 

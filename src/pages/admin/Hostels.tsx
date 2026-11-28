@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { hallUsage, wingLetter } from '../../../shared/allocation.ts'
+import { describeLayout, hallUsage, wingLetter } from '../../../shared/allocation.ts'
 import type { Hostel, NewHostel } from '../../../shared/types.ts'
 import AdminHeader from '../../components/AdminHeader.tsx'
 import EmptyBox from '../../components/EmptyBox.tsx'
@@ -79,8 +79,12 @@ export default function Hostels() {
             const usage = hallUsage(data.countries, h)
             const specs = [
               ['WINGS', `${h.wings} Wing${h.wings > 1 ? 's' : ''} (${wingList(h.wings)})`],
-              ['FLOORS', `${h.floors} Floor${h.floors > 1 ? 's' : ''} each`],
-              ['ROOMS', `${h.roomsPerFloor} rooms / floor`],
+              ...(h.layout
+                ? [['LAYOUT (EXCEPTION)', describeLayout(h.layout)]]
+                : [
+                    ['FLOORS', `${h.floors} Floor${h.floors > 1 ? 's' : ''} each`],
+                    ['ROOMS', `${h.roomsPerFloor} rooms / floor`],
+                  ]),
               ['ROOM CAPACITY', `${h.capacityPerRoom} delegates / room`],
             ]
             return (
@@ -120,9 +124,12 @@ export default function Hostels() {
                 ) : (
                   <div className="grid grid-cols-4 gap-3 max-lg:grid-cols-2">
                     {specs.map(([label, value]) => (
-                      <div key={label} className="flex min-w-0 flex-col gap-1 rounded-lg bg-[#f8fafc] px-3.5 py-3 font-semibold">
+                      <div
+                        key={label}
+                        className={cx('flex min-w-0 flex-col gap-1 rounded-lg bg-[#f8fafc] px-3.5 py-3 font-semibold', h.layout && label.startsWith('LAYOUT') && 'col-span-2')}
+                      >
                         <small className="text-[11px] text-[#64748b]">{label}</small>
-                        <span className="truncate text-sm text-[#0f172a]">{value}</span>
+                        <span className={cx('text-sm text-[#0f172a]', !(h.layout && label.startsWith('LAYOUT')) && 'truncate')}>{value}</span>
                       </div>
                     ))}
                   </div>

@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS hostels (
   floors            INTEGER NOT NULL CHECK (floors BETWEEN 1 AND 20),
   rooms_per_floor   INTEGER NOT NULL CHECK (rooms_per_floor BETWEEN 1 AND 99),
   capacity_per_room INTEGER NOT NULL CHECK (capacity_per_room BETWEEN 1 AND 20),
+  layout            TEXT,   -- exception halls only: JSON rooms per floor per wing, e.g. [[20,20,18],[15,15]]
   blocked           INTEGER NOT NULL DEFAULT 0 CHECK (blocked IN (0, 1)),
   block_reason      TEXT    NOT NULL DEFAULT ''
 );

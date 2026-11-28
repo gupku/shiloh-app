@@ -12,6 +12,10 @@ export interface Hostel {
   floors: number
   roomsPerFloor: number
   capacityPerRoom: number
+  // Exception halls: rooms on each floor of each wing, e.g. [[20, 20, 18], [15, 15]]
+  // = Wing A has 3 floors (20, 20 and 18 rooms), Wing B has 2 floors (15 rooms each).
+  // null = every wing has `floors` floors with `roomsPerFloor` rooms each.
+  layout: number[][] | null
   blocked: boolean
   blockReason: string
 }
